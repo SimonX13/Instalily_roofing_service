@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/src:/app/src
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/sales_insights
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./backend:/app
+
+  scraper:
+    build: ./scraper
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/sales_insights
+      - REDIS_URL=redis://redis:6379
+      - SCRAPING_DELAY=2
+      - MAX_CONCURRENT_REQUESTS=5
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./scraper:/app
+    command: python main.py
+
+  llm-processor:
+    build: ./llm-processor
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/sales_insights
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LLM_MODEL=gpt-4
+      - MAX_TOKENS=2000
+      - TEMPERATURE=0.3
+    depends_on:
+      - db
+    volumes:
+      - ./llm-processor:/app
+    command: python main.py
+
+  evaluator:
+    build: ./evaluator
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/sales_insights
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LLM_MODEL=gpt-4
+      - EVALUATION_BATCH_SIZE=10
+    depends_on:
+      - db
+    volumes:
+      - ./evaluator:/app
+    command: python main.py
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=sales_insights
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  postgres_data:
